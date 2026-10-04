@@ -75,9 +75,7 @@ App::App()
     resolution = {w, h};
   }
 
-  etna::create_program(
-    "toy",
-    {LOCAL_SHADERTOY1_SHADERS_ROOT "toy.comp.spv"});
+  etna::create_program("toy", {LOCAL_SHADERTOY1_SHADERS_ROOT "toy.comp.spv"});
 
   auto& pipelineManager = etna::get_context().getPipelineManager();
 
@@ -156,20 +154,22 @@ void App::drawFrame()
 
       int x = resolution.x, y = resolution.y;
       VkImageBlit region{
-          .srcSubresource = {
+        .srcSubresource =
+          {
             .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
             .mipLevel = 0,
             .baseArrayLayer = 0,
             .layerCount = 1,
           },
-          .srcOffsets = {{0, 0, 0}, {x, y, 1}},
-          .dstSubresource = {
+        .srcOffsets = {{0, 0, 0}, {x, y, 1}},
+        .dstSubresource =
+          {
             .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
             .mipLevel = 0,
             .baseArrayLayer = 0,
             .layerCount = 1,
           },
-          .dstOffsets = {{0, 0, 0}, {x, y, 1}},
+        .dstOffsets = {{0, 0, 0}, {x, y, 1}},
       };
 
 
@@ -191,10 +191,14 @@ void App::drawFrame()
       std::chrono::duration<float> elapsed = std::chrono::steady_clock::now() - start;
       float iTime = elapsed.count();
       currentCmdBuf.pushConstants(
-        pipeline.getVkPipelineLayout(), vk::ShaderStageFlagBits::eCompute, 0, sizeof(iTime), &iTime);
+        pipeline.getVkPipelineLayout(),
+        vk::ShaderStageFlagBits::eCompute,
+        0,
+        sizeof(iTime),
+        &iTime);
       etna::flush_barriers(currentCmdBuf);
       currentCmdBuf.dispatch(resolution.x / localSize.x, resolution.y / localSize.y, 1);
-      
+
       vkCmdBlitImage(
         currentCmdBuf,
         stored.get(),
@@ -203,8 +207,7 @@ void App::drawFrame()
         static_cast<VkImageLayout>(vk::ImageLayout::eTransferDstOptimal),
         1,
         &region,
-        VkFilter::VK_FILTER_LINEAR
-      );
+        VkFilter::VK_FILTER_LINEAR);
 
 
       // At the end of "rendering", we are required to change how the pixels of the
