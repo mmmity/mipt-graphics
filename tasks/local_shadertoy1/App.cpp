@@ -7,6 +7,7 @@
 
 App::App()
   : resolution{1280, 720}
+  , localSize{32, 16}
   , useVsync{true}
 {
   // First, we need to initialize Vulkan, which is not trivial because
@@ -74,7 +75,22 @@ App::App()
     resolution = {w, h};
   }
 
-  // TODO: Initialize any additional resources you require here!
+  etna::create_program(
+    "toy",
+    {LOCAL_SHADERTOY1_SHADERS_ROOT "toy.comp.spv"});
+
+  auto& pipelineManager = etna::get_context().getPipelineManager();
+
+  pipeline = pipelineManager.createComputePipeline("toy", {});
+  stored = etna::get_context().createImage(etna::Image::CreateInfo{
+    .extent = vk::Extent3D{resolution.x, resolution.y, 1},
+    .name = "stored",
+    .imageUsage = vk::ImageUsageFlagBits::eStorage,
+  });
+
+  sampler = etna::Sampler(etna::Sampler::CreateInfo{.name = "sampler"});
+
+  start = std::chrono::steady_clock::now();
 }
 
 App::~App()
@@ -138,8 +154,57 @@ void App::drawFrame()
       // and blit/copy operations.
       etna::flush_barriers(currentCmdBuf);
 
+      int x = resolution.x, y = resolution.y;
+      VkImageBlit region{
+          .srcSubresource = {
+            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+            .mipLevel = 0,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+          },
+          .srcOffsets = {{0, 0, 0}, {x, y, 1}},
+          .dstSubresource = {
+            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+            .mipLevel = 0,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+          },
+          .dstOffsets = {{0, 0, 0}, {x, y, 1}},
+      };
 
-      // TODO: Record your commands here!
+
+      auto toyInfo = etna::get_shader_program("toy");
+
+      auto set = etna::create_descriptor_set(
+        toyInfo.getDescriptorLayoutId(0),
+        currentCmdBuf,
+        {
+          etna::Binding{0, stored.genBinding(sampler.get(), vk::ImageLayout::eGeneral)},
+        });
+      auto vkSet = set.getVkSet();
+
+      currentCmdBuf.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.getVkPipeline());
+      currentCmdBuf.bindDescriptorSets(
+        vk::PipelineBindPoint::eCompute, pipeline.getVkPipelineLayout(), 0, 1, &vkSet, 0, nullptr);
+
+      // pushing iTime
+      std::chrono::duration<float> elapsed = std::chrono::steady_clock::now() - start;
+      float iTime = elapsed.count();
+      currentCmdBuf.pushConstants(
+        pipeline.getVkPipelineLayout(), vk::ShaderStageFlagBits::eCompute, 0, sizeof(iTime), &iTime);
+      etna::flush_barriers(currentCmdBuf);
+      currentCmdBuf.dispatch(resolution.x / localSize.x, resolution.y / localSize.y, 1);
+      
+      vkCmdBlitImage(
+        currentCmdBuf,
+        stored.get(),
+        static_cast<VkImageLayout>(vk::ImageLayout::eTransferSrcOptimal),
+        backbuffer,
+        static_cast<VkImageLayout>(vk::ImageLayout::eTransferDstOptimal),
+        1,
+        &region,
+        VkFilter::VK_FILTER_LINEAR
+      );
 
 
       // At the end of "rendering", we are required to change how the pixels of the
