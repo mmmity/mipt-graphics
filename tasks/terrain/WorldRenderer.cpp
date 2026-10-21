@@ -38,7 +38,7 @@ void WorldRenderer::loadTextures()
 
   etna::BlockingTransferHelper uploader({.stagingSize = 16ull * 1024 * 1024});
 
-  sandTextures = ::loadTextures(
+  sandTextures = load_textures(
     materialsDir / "sand/sand_03_diff_1k.jpg",
     materialsDir / "sand/sand_03_rough_1k.jpg",
     materialsDir / "sand/sand_03_disp_1k.jpg",
@@ -46,7 +46,7 @@ void WorldRenderer::loadTextures()
     uploader,
     *cmdMgr);
 
-  grassTextures = ::loadTextures(
+  grassTextures = load_textures(
     materialsDir / "grass/grass_ground_diff_1k.jpg",
     materialsDir / "grass/grass_ground_rough_1k.jpg",
     materialsDir / "grass/grass_ground_disp_1k.jpg",
@@ -54,7 +54,7 @@ void WorldRenderer::loadTextures()
     uploader,
     *cmdMgr);
 
-  rockTextures = ::loadTextures(
+  rockTextures = load_textures(
     materialsDir / "rock/rock_surface_diff_1k.jpg",
     materialsDir / "rock/rock_surface_rough_1k.jpg",
     materialsDir / "rock/rock_surface_disp_1k.jpg",
@@ -62,7 +62,7 @@ void WorldRenderer::loadTextures()
     uploader,
     *cmdMgr);
 
-  snowTextures = ::loadTextures(
+  snowTextures = load_textures(
     materialsDir / "snow/snow_floor_diff_1k.jpg",
     materialsDir / "snow/snow_floor_rough_1k.jpg",
     materialsDir / "snow/snow_floor_disp_1k.jpg",
@@ -140,9 +140,9 @@ void WorldRenderer::renderWorld(
 
     if (heightMapNeedsRegeneration)
     {
-      auto heightmap_info = etna::get_shader_program("height_map");
+      auto heightmapInfo = etna::get_shader_program("height_map");
       auto set = etna::create_descriptor_set(
-        heightmap_info.getDescriptorLayoutId(0),
+        heightmapInfo.getDescriptorLayoutId(0),
         cmd_buf,
         {etna::Binding{0, heightMap.genBinding(sampler.get(), vk::ImageLayout::eGeneral)}});
       cmd_buf.bindPipeline(
@@ -173,9 +173,9 @@ void WorldRenderer::renderWorld(
       {{.image = target_image, .view = target_image_view}},
       {});
 
-    auto terrain_program = etna::get_shader_program("terrain");
+    auto terrainProgram = etna::get_shader_program("terrain");
     auto set = etna::create_descriptor_set(
-      terrain_program.getDescriptorLayoutId(0),
+      terrainProgram.getDescriptorLayoutId(0),
       cmd_buf,
       {etna::Binding{
          0, heightMap.genBinding(terrainSampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal)},

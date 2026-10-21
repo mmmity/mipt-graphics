@@ -16,10 +16,10 @@ struct Textures
 
 namespace fs = std::filesystem;
 
-Textures loadTextures(
-  const fs::path& albedoPath,
-  const fs::path& roughnessPath,
-  const fs::path& heightPath,
+Textures load_textures(
+  const fs::path& albedo_path,
+  const fs::path& roughness_path,
+  const fs::path& height_path,
   const std::string& name,
   etna::BlockingTransferHelper& uploader,
-  etna::OneShotCmdMgr& cmdMgr);
+  etna::OneShotCmdMgr& cmd_mgr);

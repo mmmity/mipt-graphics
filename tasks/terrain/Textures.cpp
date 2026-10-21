@@ -23,7 +23,7 @@ struct DecodedTexture
   std::vector<std::byte> pixels{};
 };
 
-DecodedTexture loadImage(const fs::path& path, bool is_gs)
+DecodedTexture load_image(const fs::path& path, bool is_gs)
 {
   int width, height, channels;
   std::string filename = path.string();
@@ -45,14 +45,14 @@ DecodedTexture loadImage(const fs::path& path, bool is_gs)
   return result;
 }
 
-etna::Image loadImage(
+etna::Image load_image(
   const fs::path& path,
   const std::string& name,
   etna::BlockingTransferHelper& uploader,
-  etna::OneShotCmdMgr& cmdMgr,
+  etna::OneShotCmdMgr& cmd_mgr,
   bool is_gs)
 {
-  DecodedTexture decoded = loadImage(path, is_gs);
+  DecodedTexture decoded = load_image(path, is_gs);
   auto image = etna::get_context().createImage(etna::Image::CreateInfo{
     .extent = {decoded.width, decoded.height, 1},
     .name = name,
@@ -62,22 +62,22 @@ etna::Image loadImage(
 
   std::span<const std::byte> bytes{decoded.pixels.data(), decoded.pixels.size()};
 
-  uploader.uploadImage(cmdMgr, image, 0, 0, bytes);
+  uploader.uploadImage(cmd_mgr, image, 0, 0, bytes);
 
   return image;
 }
 
-Textures loadTextures(
-  const fs::path& albedoPath,
-  const fs::path& roughnessPath,
-  const fs::path& heightPath,
+Textures load_textures(
+  const fs::path& albedo_path,
+  const fs::path& roughness_path,
+  const fs::path& height_path,
   const std::string& name,
   etna::BlockingTransferHelper& uploader,
-  etna::OneShotCmdMgr& cmdMgr)
+  etna::OneShotCmdMgr& cmd_mgr)
 {
   return Textures{
-    .albedo = loadImage(albedoPath, name + "_albedo", uploader, cmdMgr, false),
-    .roughness = loadImage(roughnessPath, name + "_roughness", uploader, cmdMgr, true),
-    .height = loadImage(heightPath, name + "_height", uploader, cmdMgr, true),
+    .albedo = load_image(albedo_path, name + "_albedo", uploader, cmd_mgr, false),
+    .roughness = load_image(roughness_path, name + "_roughness", uploader, cmd_mgr, true),
+    .height = load_image(height_path, name + "_height", uploader, cmd_mgr, true),
   };
 }
