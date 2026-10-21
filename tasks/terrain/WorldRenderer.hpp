@@ -16,7 +16,8 @@
 #include "FramePacket.hpp"
 #include "Textures.hpp"
 
-class WorldRenderer {
+class WorldRenderer
+{
 public:
   WorldRenderer();
 
@@ -26,15 +27,15 @@ public:
   void allocateResources(glm::uvec2 swapchain_resolution);
   void setupPipelines(vk::Format swapchain_format);
 
-  void debugInput(const Keyboard &kb);
-  void update(const FramePacket &packet);
+  void debugInput(const Keyboard& kb);
+  void update(const FramePacket& packet);
   void drawGui();
-  void renderWorld(vk::CommandBuffer cmd_buf, vk::Image target_image,
-                   vk::ImageView target_image_view);
+  void renderWorld(
+    vk::CommandBuffer cmd_buf, vk::Image target_image, vk::ImageView target_image_view);
 
 private:
-  void renderScene(vk::CommandBuffer cmd_buf, const glm::mat4x4 &glob_tm,
-                   vk::PipelineLayout pipeline_layout);
+  void renderScene(
+    vk::CommandBuffer cmd_buf, const glm::mat4x4& glob_tm, vk::PipelineLayout pipeline_layout);
   void loadTextures();
 
 private:
@@ -42,7 +43,8 @@ private:
 
   etna::Buffer constants;
 
-  struct PushConstants {
+  struct PushConstants
+  {
     glm::mat4x4 projView;
     glm::mat4x4 model;
   } pushConst2M;
@@ -61,8 +63,8 @@ private:
   etna::GraphicsPipeline terrainPipeline;
   etna::Sampler sampler{};
   etna::Sampler terrainSampler{etna::Sampler::CreateInfo{
-      .addressMode = vk::SamplerAddressMode::eRepeat,
-      .name = "heightmap_sampler",
+    .addressMode = vk::SamplerAddressMode::eRepeat,
+    .name = "heightmap_sampler",
   }};
   GenerationParams genParams{.x = 0, .y = 0, .r = 0.4, .bank_width = 0.6};
   bool heightMapNeedsRegeneration = true;

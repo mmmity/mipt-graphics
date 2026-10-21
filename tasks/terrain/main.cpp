@@ -1,7 +1,8 @@
 #include "App.hpp"
 #include "Textures.hpp"
 
-int main() {
+int main()
+{
   {
     App app;
     app.run();

@@ -1,6 +1,7 @@
 #pragma once
 
-struct GenerationParams {
+struct GenerationParams
+{
   float x;
   float y;
   float r;
