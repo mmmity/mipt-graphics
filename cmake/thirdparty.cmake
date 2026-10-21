@@ -62,3 +62,10 @@ CPMAddPackage(
   GITHUB_REPOSITORY Naios/function2
   GIT_TAG 4.2.4
 )
+
+CPMAddPackage(
+  NAME stb
+  GITHUB_REPOSITORY nothings/stb
+  GIT_TAG master
+  DOWNLOAD_ONLY YES
+)
