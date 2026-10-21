@@ -66,7 +66,7 @@ private:
     .addressMode = vk::SamplerAddressMode::eRepeat,
     .name = "heightmap_sampler",
   }};
-  GenerationParams genParams{.x = 0, .y = 0, .r = 0.4, .bank_width = 0.6};
+  GenerationParams genParams{.x = 0.f, .y = 0.f, .r = 0.4f, .bank_width = 0.6f};
   bool heightMapNeedsRegeneration = true;
 
   Textures sandTextures;
@@ -74,8 +74,8 @@ private:
   Textures rockTextures;
   Textures snowTextures;
 
-  glm::vec3 lightPos = {0.0, 3.0, 0.0};
-  float lightColor[3] = {1.0, 1.0, 1.0};
+  glm::vec3 lightPos = {0.f, 3.f, 0.f};
+  float lightColor[3] = {1.f, 1.f, 1.f};
   glm::vec3 eye{};
 
   float materialTiling = 1.f;
