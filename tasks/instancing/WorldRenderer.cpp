@@ -88,7 +88,8 @@ void WorldRenderer::loadShaders()
 {
   etna::create_program("height_map", {INSTANCING_SHADERS_ROOT "heightmap.comp.spv"});
   etna::create_program(
-    "terrain", {INSTANCING_SHADERS_ROOT "terrain.vert.spv", INSTANCING_SHADERS_ROOT "terrain.frag.spv"});
+    "terrain",
+    {INSTANCING_SHADERS_ROOT "terrain.vert.spv", INSTANCING_SHADERS_ROOT "terrain.frag.spv"});
 }
 
 void WorldRenderer::setupPipelines(vk::Format swapchain_format)
@@ -171,8 +172,15 @@ void WorldRenderer::renderWorld(
     }
 
     rocks.generateInstances(
-      cmd_buf, heightMap, terrainSampler.get(), triangleGridResolution, worldViewProj, eye,
-      rockDensity, rockDrawDistance, {rockMinSize, rockMaxSize});
+      cmd_buf,
+      heightMap,
+      terrainSampler.get(),
+      triangleGridResolution,
+      worldViewProj,
+      eye,
+      rockDensity,
+      rockDrawDistance,
+      {rockMinSize, rockMaxSize});
     rocks.prepareRender(cmd_buf);
 
     auto terrainProgram = etna::get_shader_program("terrain");
@@ -265,7 +273,8 @@ void WorldRenderer::renderWorld(
       pc);
 
     cmd_buf.draw(triangleGridResolution.x * triangleGridResolution.y * 6, 1, 0, 0);
-    rocks.render(cmd_buf, worldViewProj, lightPos, {lightColor[0], lightColor[1], lightColor[2]}, eye);
+    rocks.render(
+      cmd_buf, worldViewProj, lightPos, {lightColor[0], lightColor[1], lightColor[2]}, eye);
   }
 }
 

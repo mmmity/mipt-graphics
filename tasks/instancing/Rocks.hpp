@@ -9,14 +9,21 @@
 #include <etna/Sampler.hpp>
 #include <glm/glm.hpp>
 
-class Rocks {
- public:
+class Rocks
+{
+public:
   void loadModels();
   void setupPipeline(vk::Format swapchain_format, vk::Format depth_format);
   void generateInstances(
-    vk::CommandBuffer cmd_buf, etna::Image& heightmap, vk::Sampler heightmap_sampler,
-    glm::uvec2 grid_resolution, const glm::mat4& proj_view, const glm::vec3& eye,
-    float density, float draw_distance, glm::vec2 size_range);
+    vk::CommandBuffer cmd_buf,
+    etna::Image& heightmap,
+    vk::Sampler heightmap_sampler,
+    glm::uvec2 grid_resolution,
+    const glm::mat4& proj_view,
+    const glm::vec3& eye,
+    float density,
+    float draw_distance,
+    glm::vec2 size_range);
   void prepareRender(vk::CommandBuffer cmd_buf);
   void render(
     vk::CommandBuffer cmd_buf,
@@ -25,8 +32,9 @@ class Rocks {
     const glm::vec3& light_color,
     const glm::vec3& eye);
 
- private:
-  struct Vertex {
+private:
+  struct Vertex
+  {
     glm::vec3 position;
     glm::vec3 normal;
     glm::vec2 uv;
@@ -50,7 +58,8 @@ class Rocks {
     vk::DescriptorSet descriptorSet;
   };
 
-  struct GenerationPushConstants {
+  struct GenerationPushConstants
+  {
     glm::mat4 projView;
     glm::vec4 eyeAndDistance;
     glm::vec4 densitySizeCell;
@@ -63,8 +72,11 @@ class Rocks {
 
   void loadModel(Model& model, const std::filesystem::path& path);
   void generateModelInstances(
-    Model& model, vk::CommandBuffer cmd_buf, etna::Image& heightmap,
-    vk::Sampler heightmap_sampler, const GenerationPushConstants& params);
+    Model& model,
+    vk::CommandBuffer cmd_buf,
+    etna::Image& heightmap,
+    vk::Sampler heightmap_sampler,
+    const GenerationPushConstants& params);
   void prepareModel(Model& model, vk::CommandBuffer cmd_buf);
   void renderModel(Model& model, vk::CommandBuffer cmd_buf);
 

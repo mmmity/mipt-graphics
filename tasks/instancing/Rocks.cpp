@@ -16,17 +16,22 @@ etna::Image load_image(
   etna::OneShotCmdMgr& cmd_mgr,
   bool is_gs);
 
-const unsigned char* accessor_data(const tinygltf::Model& model, const tinygltf::Accessor& accessor, size_t index) {
+const unsigned char* accessor_data(
+  const tinygltf::Model& model, const tinygltf::Accessor& accessor, size_t index)
+{
   auto& view = model.bufferViews.at(accessor.bufferView);
-  return model.buffers.at(view.buffer).data.data() + view.byteOffset + accessor.byteOffset + index * accessor.ByteStride(view);
+  return model.buffers.at(view.buffer).data.data() + view.byteOffset + accessor.byteOffset +
+    index * accessor.ByteStride(view);
 }
 
-void Rocks::loadModels() {
+void Rocks::loadModels()
+{
   loadModel(boulder, fs::path(MODELS_DIR) / "boulder/boulder_01_1k.gltf");
   loadModel(rock, fs::path(MODELS_DIR) / "rock/rock_09_1k.gltf");
 }
 
-void Rocks::loadModel(Model& model, const std::filesystem::path& path) {
+void Rocks::loadModel(Model& model, const std::filesystem::path& path)
+{
   auto& context = etna::get_context();
   auto cmdMgr = context.createOneShotCmdMgr();
   etna::BlockingTransferHelper uploader({.stagingSize = 16ull * 1024 * 1024});
@@ -44,7 +49,8 @@ void Rocks::loadModel(Model& model, const std::filesystem::path& path) {
   std::vector<Vertex> vertices(positions.count);
   glm::vec3 minPos(std::numeric_limits<float>::max());
   glm::vec3 maxPos(std::numeric_limits<float>::lowest());
-  for (size_t j = 0; j < vertices.size(); ++j) {
+  for (size_t j = 0; j < vertices.size(); ++j)
+  {
     auto& vertex = vertices[j];
     std::memcpy(&vertex.position, accessor_data(source, positions, j), sizeof(glm::vec3));
     std::memcpy(&vertex.normal, accessor_data(source, normals, j), sizeof(glm::vec3));
@@ -56,18 +62,19 @@ void Rocks::loadModel(Model& model, const std::filesystem::path& path) {
   glm::vec3 extent = maxPos - minPos;
   float size = std::max({extent.x, extent.y, extent.z});
   glm::vec3 origin((minPos.x + maxPos.x) * 0.5f, minPos.y, (minPos.z + maxPos.z) * 0.5f);
-  for (auto& vertex : vertices) {
+  for (auto& vertex : vertices)
+  {
     vertex.position = (vertex.position - origin) / size;
   }
 
   auto& indicesAccessor = source.accessors.at(primitive.indices);
   std::vector<uint32_t> indices(indicesAccessor.count);
-  for (size_t j = 0; j < indices.size(); ++j) {
+  for (size_t j = 0; j < indices.size(); ++j)
+  {
     const auto* data = accessor_data(source, indicesAccessor, j);
     switch (indicesAccessor.componentType)
     {
-    case TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT:
-    {
+    case TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT: {
       uint16_t index;
       std::memcpy(&index, data, sizeof(index));
       indices[j] = index;
@@ -107,7 +114,8 @@ void Rocks::loadModel(Model& model, const std::filesystem::path& path) {
   auto& material = source.materials.at(primitive.material);
   int texture = material.pbrMetallicRoughness.baseColorTexture.index;
   auto& image = source.images.at(source.textures.at(texture).source);
-  model.albedo = load_image(path.parent_path() / image.uri, "rock_albedo", uploader, *cmdMgr, false);
+  model.albedo =
+    load_image(path.parent_path() / image.uri, "rock_albedo", uploader, *cmdMgr, false);
 
   int roughnessTexture = material.pbrMetallicRoughness.metallicRoughnessTexture.index;
   auto& roughnessImage = source.images.at(source.textures.at(roughnessTexture).source);
@@ -122,8 +130,10 @@ void Rocks::loadModel(Model& model, const std::filesystem::path& path) {
   uploader.uploadImage(*cmdMgr, model.roughnessMetallic, 0, 0, pixels);
 }
 
-void Rocks::setupPipeline(vk::Format swapchain_format, vk::Format depth_format) {
-  etna::create_program("rocks", {INSTANCING_SHADERS_ROOT "rocks.vert.spv", INSTANCING_SHADERS_ROOT "rocks.frag.spv"});
+void Rocks::setupPipeline(vk::Format swapchain_format, vk::Format depth_format)
+{
+  etna::create_program(
+    "rocks", {INSTANCING_SHADERS_ROOT "rocks.vert.spv", INSTANCING_SHADERS_ROOT "rocks.frag.spv"});
 
   etna::create_program("generate_rocks", {INSTANCING_SHADERS_ROOT "rocks.comp.spv"});
   generatePipeline = etna::get_context().getPipelineManager().createComputePipeline(
@@ -131,14 +141,16 @@ void Rocks::setupPipeline(vk::Format swapchain_format, vk::Format depth_format) 
 
   etna::VertexShaderInputDescription vertexInput{
     .bindings = {etna::VertexShaderInputDescription::Binding{
-      .byteStreamDescription = {
-        .stride = sizeof(Vertex),
-        .attributes = {
-          {.format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, position)},
-          {.format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, normal)},
-          {.format = vk::Format::eR32G32Sfloat, .offset = offsetof(Vertex, uv)},
+      .byteStreamDescription =
+        {
+          .stride = sizeof(Vertex),
+          .attributes =
+            {
+              {.format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, position)},
+              {.format = vk::Format::eR32G32B32Sfloat, .offset = offsetof(Vertex, normal)},
+              {.format = vk::Format::eR32G32Sfloat, .offset = offsetof(Vertex, uv)},
+            },
         },
-      },
     }},
   };
 
@@ -146,26 +158,36 @@ void Rocks::setupPipeline(vk::Format swapchain_format, vk::Format depth_format) 
     "rocks",
     etna::GraphicsPipeline::CreateInfo{
       .vertexShaderInput = vertexInput,
-      .fragmentShaderOutput = {
-        .colorAttachmentFormats = {swapchain_format},
-        .depthAttachmentFormat = depth_format,
-      },
+      .fragmentShaderOutput =
+        {
+          .colorAttachmentFormats = {swapchain_format},
+          .depthAttachmentFormat = depth_format,
+        },
     });
 }
 
 void Rocks::generateInstances(
-  vk::CommandBuffer cmd_buf, etna::Image& heightmap, vk::Sampler heightmap_sampler,
-  glm::uvec2 grid_resolution, const glm::mat4& proj_view, const glm::vec3& eye,
-  float density, float draw_distance, glm::vec2 size_range) {
+  vk::CommandBuffer cmd_buf,
+  etna::Image& heightmap,
+  vk::Sampler heightmap_sampler,
+  glm::uvec2 grid_resolution,
+  const glm::mat4& proj_view,
+  const glm::vec3& eye,
+  float density,
+  float draw_distance,
+  glm::vec2 size_range)
+{
   float cellSize = 0.25f;
   float radius = size_range.y * 1.2f * 0.86f;
   glm::vec2 cameraXZ(eye.x, eye.z);
   glm::ivec2 firstCell = glm::clamp(
     glm::ivec2(glm::floor((cameraXZ - draw_distance - radius + 5.f) / cellSize)),
-    glm::ivec2(0), glm::ivec2(40));
+    glm::ivec2(0),
+    glm::ivec2(40));
   glm::ivec2 lastCell = glm::clamp(
     glm::ivec2(glm::floor((cameraXZ + draw_distance + radius + 5.f) / cellSize)) + 1,
-    glm::ivec2(0), glm::ivec2(40));
+    glm::ivec2(0),
+    glm::ivec2(40));
   glm::uvec2 cellCount(lastCell - firstCell);
   GenerationPushConstants params{
     proj_view,
@@ -174,19 +196,25 @@ void Rocks::generateInstances(
     firstCell,
     cellCount,
     grid_resolution,
-    1000-7,
+    1000 - 7,
     cellCount.x * cellCount.y,
   };
   generateModelInstances(boulder, cmd_buf, heightmap, heightmap_sampler, params);
-  params.seed = 993-7;
+  params.seed = 993 - 7;
   generateModelInstances(rock, cmd_buf, heightmap, heightmap_sampler, params);
 }
 
 void Rocks::generateModelInstances(
-  Model& model, vk::CommandBuffer cmd_buf, etna::Image& heightmap,
-  vk::Sampler heightmap_sampler, const GenerationPushConstants& params) {
+  Model& model,
+  vk::CommandBuffer cmd_buf,
+  etna::Image& heightmap,
+  vk::Sampler heightmap_sampler,
+  const GenerationPushConstants& params)
+{
   etna::set_state(
-    cmd_buf, model.drawCommand.get(), vk::PipelineStageFlagBits2::eTransfer,
+    cmd_buf,
+    model.drawCommand.get(),
+    vk::PipelineStageFlagBits2::eTransfer,
     vk::AccessFlagBits2::eTransferWrite);
   etna::flush_barriers(cmd_buf);
   vk::DrawIndexedIndirectCommand drawCommand{
@@ -202,7 +230,8 @@ void Rocks::generateModelInstances(
   auto set = etna::create_descriptor_set(
     program.getDescriptorLayoutId(0),
     cmd_buf,
-    {etna::Binding{0, heightmap.genBinding(heightmap_sampler, vk::ImageLayout::eShaderReadOnlyOptimal)},
+    {etna::Binding{
+       0, heightmap.genBinding(heightmap_sampler, vk::ImageLayout::eShaderReadOnlyOptimal)},
      etna::Binding{1, model.instances.genBinding()},
      etna::Binding{2, model.drawCommand.genBinding()}});
   auto vkSet = set.getVkSet();
@@ -212,31 +241,42 @@ void Rocks::generateModelInstances(
   cmd_buf.pushConstants<GenerationPushConstants>(
     layout, vk::ShaderStageFlagBits::eCompute, 0, params);
   etna::set_state(
-    cmd_buf, model.instances.get(), vk::PipelineStageFlagBits2::eComputeShader,
+    cmd_buf,
+    model.instances.get(),
+    vk::PipelineStageFlagBits2::eComputeShader,
     vk::AccessFlagBits2::eShaderStorageWrite);
   etna::set_state(
-    cmd_buf, model.drawCommand.get(), vk::PipelineStageFlagBits2::eComputeShader,
+    cmd_buf,
+    model.drawCommand.get(),
+    vk::PipelineStageFlagBits2::eComputeShader,
     vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite);
   etna::flush_barriers(cmd_buf);
-  if (params.instanceCount > 0) {
+  if (params.instanceCount > 0)
+  {
     cmd_buf.dispatch((params.instanceCount + 63) / 64, 1, 1);
   }
   etna::set_state(
-    cmd_buf, model.instances.get(), vk::PipelineStageFlagBits2::eVertexShader,
+    cmd_buf,
+    model.instances.get(),
+    vk::PipelineStageFlagBits2::eVertexShader,
     vk::AccessFlagBits2::eShaderStorageRead);
   etna::set_state(
-    cmd_buf, model.drawCommand.get(), vk::PipelineStageFlagBits2::eDrawIndirect,
+    cmd_buf,
+    model.drawCommand.get(),
+    vk::PipelineStageFlagBits2::eDrawIndirect,
     vk::AccessFlagBits2::eIndirectCommandRead);
   etna::flush_barriers(cmd_buf);
 }
 
-void Rocks::prepareRender(vk::CommandBuffer cmd_buf) {
-  if (uploadNeedsBarrier) {
+void Rocks::prepareRender(vk::CommandBuffer cmd_buf)
+{
+  if (uploadNeedsBarrier)
+  {
     vk::MemoryBarrier2 barrier{
       .srcStageMask = vk::PipelineStageFlagBits2::eTransfer,
       .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-      .dstStageMask = vk::PipelineStageFlagBits2::eVertexInput |
-        vk::PipelineStageFlagBits2::eVertexShader,
+      .dstStageMask =
+        vk::PipelineStageFlagBits2::eVertexInput | vk::PipelineStageFlagBits2::eVertexShader,
       .dstAccessMask = vk::AccessFlagBits2::eVertexAttributeRead | vk::AccessFlagBits2::eIndexRead,
     };
     cmd_buf.pipelineBarrier2(
@@ -248,7 +288,8 @@ void Rocks::prepareRender(vk::CommandBuffer cmd_buf) {
   prepareModel(rock, cmd_buf);
 }
 
-void Rocks::prepareModel(Model& model, vk::CommandBuffer cmd_buf) {
+void Rocks::prepareModel(Model& model, vk::CommandBuffer cmd_buf)
+{
   auto program = etna::get_shader_program("rocks");
   auto set = etna::create_descriptor_set(
     program.getDescriptorLayoutId(0),
@@ -257,7 +298,9 @@ void Rocks::prepareModel(Model& model, vk::CommandBuffer cmd_buf) {
      etna::Binding{
        1, model.albedo.genBinding(sampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal)},
      etna::Binding{
-       2, model.roughnessMetallic.genBinding(sampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal)}});
+       2,
+       model.roughnessMetallic.genBinding(
+         sampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal)}});
   model.descriptorSet = set.getVkSet();
 }
 
@@ -266,9 +309,11 @@ void Rocks::render(
   const glm::mat4& proj_view,
   const glm::vec3& light_pos,
   const glm::vec3& light_color,
-  const glm::vec3& eye) {
+  const glm::vec3& eye)
+{
   cmd_buf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.getVkPipeline());
-  struct PushConstants {
+  struct PushConstants
+  {
     glm::mat4 projView;
     glm::vec4 lightPos;
     glm::vec4 lightColor;
@@ -284,7 +329,8 @@ void Rocks::render(
   renderModel(rock, cmd_buf);
 }
 
-void Rocks::renderModel(Model& model, vk::CommandBuffer cmd_buf) {
+void Rocks::renderModel(Model& model, vk::CommandBuffer cmd_buf)
+{
   cmd_buf.bindDescriptorSets(
     vk::PipelineBindPoint::eGraphics,
     pipeline.getVkPipelineLayout(),
