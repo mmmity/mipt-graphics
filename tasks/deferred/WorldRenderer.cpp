@@ -157,6 +157,7 @@ void WorldRenderer::setupPipelines(vk::Format swapchain_format)
               .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
                 vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA,
             }),
+          .logicOp = vk::LogicOp::eCopy,
         },
       .depthConfig =
         {
@@ -182,7 +183,7 @@ void WorldRenderer::setupPipelines(vk::Format swapchain_format)
           .frontFace = vk::FrontFace::eCounterClockwise,
           .lineWidth = 1.f,
         },
-      .blendingConfig = {.attachments = {}},
+      .blendingConfig = {.attachments = {}, .logicOp = vk::LogicOp::eCopy},
       .fragmentShaderOutput = {.depthAttachmentFormat = depth.getFormat()},
     });
   rocks.setupPipeline(colorFormats, depth.getFormat());
@@ -199,6 +200,7 @@ void WorldRenderer::setupPipelines(vk::Format swapchain_format)
               .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
                 vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA,
             }),
+          .logicOp = vk::LogicOp::eCopy,
         },
       .depthConfig = {},
       .fragmentShaderOutput = {.colorAttachmentFormats = colorFormats},

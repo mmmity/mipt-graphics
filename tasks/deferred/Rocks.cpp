@@ -170,6 +170,7 @@ void Rocks::setupPipeline(const std::vector<vk::Format>& color_formats, vk::Form
               .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
                 vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA,
             }),
+          .logicOp = vk::LogicOp::eCopy,
         },
       .depthConfig =
         {
@@ -188,7 +189,7 @@ void Rocks::setupPipeline(const std::vector<vk::Format>& color_formats, vk::Form
     "rocks_depth",
     etna::GraphicsPipeline::CreateInfo{
       .vertexShaderInput = vertexInput,
-      .blendingConfig = {.attachments = {}},
+      .blendingConfig = {.attachments = {}, .logicOp = vk::LogicOp::eCopy},
       .fragmentShaderOutput = {.depthAttachmentFormat = depth_format},
     });
 }
