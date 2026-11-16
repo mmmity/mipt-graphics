@@ -53,16 +53,67 @@ etna::Image load_image(
   bool is_gs)
 {
   DecodedTexture decoded = load_image(path, is_gs);
+  uint32_t mipLevels = 1;
+  for (uint32_t size = std::max(decoded.width, decoded.height); size > 1; size /= 2)
+  {
+    ++mipLevels;
+  }
   auto image = etna::get_context().createImage(etna::Image::CreateInfo{
     .extent = {decoded.width, decoded.height, 1},
     .name = name,
     .format = decoded.format,
-    .imageUsage = vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst,
+    .imageUsage = vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst |
+      vk::ImageUsageFlagBits::eTransferSrc,
+    .mipLevels = mipLevels,
   });
 
   std::span<const std::byte> bytes{decoded.pixels.data(), decoded.pixels.size()};
 
   uploader.uploadImage(cmd_mgr, image, 0, 0, bytes);
+
+  auto cmd_buf = cmd_mgr.start();
+  ETNA_CHECK_VK_RESULT(cmd_buf.begin(vk::CommandBufferBeginInfo{}));
+  int32_t mipWidth = decoded.width;
+  int32_t mipHeight = decoded.height;
+  for (uint32_t level = 1; level < mipLevels; ++level)
+  {
+    int32_t nextWidth = std::max(1, mipWidth / 2);
+    int32_t nextHeight = std::max(1, mipHeight / 2);
+    etna::set_state(
+      cmd_buf,
+      image.get(),
+      vk::PipelineStageFlagBits2::eTransfer,
+      vk::AccessFlagBits2::eTransferRead | vk::AccessFlagBits2::eTransferWrite,
+      vk::ImageLayout::eGeneral,
+      vk::ImageAspectFlagBits::eColor,
+      ForceSetState::eTrue);
+    etna::flush_barriers(cmd_buf);
+    vk::ImageBlit region{
+      .srcSubresource = {vk::ImageAspectFlagBits::eColor, level - 1, 0, 1},
+      .srcOffsets = {{vk::Offset3D{0, 0, 0}, vk::Offset3D{mipWidth, mipHeight, 1}}},
+      .dstSubresource = {vk::ImageAspectFlagBits::eColor, level, 0, 1},
+      .dstOffsets = {{vk::Offset3D{0, 0, 0}, vk::Offset3D{nextWidth, nextHeight, 1}}},
+    };
+    cmd_buf.blitImage(
+      image.get(),
+      vk::ImageLayout::eGeneral,
+      image.get(),
+      vk::ImageLayout::eGeneral,
+      {region},
+      vk::Filter::eLinear);
+    mipWidth = nextWidth;
+    mipHeight = nextHeight;
+  }
+  etna::set_state(
+    cmd_buf,
+    image.get(),
+    vk::PipelineStageFlagBits2::eFragmentShader,
+    vk::AccessFlagBits2::eShaderRead,
+    vk::ImageLayout::eShaderReadOnlyOptimal,
+    vk::ImageAspectFlagBits::eColor);
+  etna::flush_barriers(cmd_buf);
+  ETNA_CHECK_VK_RESULT(cmd_buf.end());
+  cmd_mgr.submitAndWait(cmd_buf);
 
   return image;
 }

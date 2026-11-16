@@ -78,5 +78,5 @@ private:
   float lightColor[3] = {1.f, 1.f, 1.f};
   glm::vec3 eye{};
 
-  float materialTiling = 1.f;
+  float materialMipLevel = 0.f;
 };
