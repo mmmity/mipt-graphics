@@ -167,12 +167,6 @@ void WorldRenderer::renderWorld(
 
     etna::flush_barriers(cmd_buf);
 
-    etna::RenderTargetState renderTargets(
-      cmd_buf,
-      {{0, 0}, {resolution.x, resolution.y}},
-      {{.image = target_image, .view = target_image_view}},
-      {});
-
     auto terrainProgram = etna::get_shader_program("terrain");
     auto set = etna::create_descriptor_set(
       terrainProgram.getDescriptorLayoutId(0),
@@ -229,6 +223,12 @@ void WorldRenderer::renderWorld(
            terrainSampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal)}});
 
     auto vkSet = set.getVkSet();
+
+    etna::RenderTargetState renderTargets(
+      cmd_buf,
+      {{0, 0}, {resolution.x, resolution.y}},
+      {{.image = target_image, .view = target_image_view}},
+      {});
 
     cmd_buf.bindPipeline(vk::PipelineBindPoint::eGraphics, terrainPipeline.getVkPipeline());
     cmd_buf.bindDescriptorSets(
