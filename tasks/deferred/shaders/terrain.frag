@@ -20,7 +20,7 @@ layout(set = 0, binding = 11) uniform sampler2D snowRoughness;
 
 layout(push_constant) uniform Lighting {
   mat4 mProjView;
-  float materialTiling;
+  float materialMipLevel;
 } lighting;
 
 vec2 encodeNormal(vec3 normal)
@@ -47,19 +47,19 @@ void main() {
 
   vec3 normal = normalize(vec3(-dhdx, 1.0, -dhdz));
   //vec3 normal = vec3(0.0, 1.0, 0.0);
-  vec2 uv = vec2(inUV) * lighting.materialTiling;
+  vec2 uv = inUV;
 
-  vec3 sand_albedo = texture(sandAlbedo, uv).rgb;
-  float sand_roughness = texture(sandRoughness, uv).r;
+  vec3 sand_albedo = textureLod(sandAlbedo, uv, lighting.materialMipLevel).rgb;
+  float sand_roughness = textureLod(sandRoughness, uv, lighting.materialMipLevel).r;
 
-  vec3 grass_albedo = texture(grassAlbedo, uv).rgb;
-  float grass_roughness = texture(grassRoughness, uv).r;
+  vec3 grass_albedo = textureLod(grassAlbedo, uv, lighting.materialMipLevel).rgb;
+  float grass_roughness = textureLod(grassRoughness, uv, lighting.materialMipLevel).r;
 
-  vec3 rock_albedo = texture(rockAlbedo, uv).rgb;
-  float rock_roughness = texture(rockRoughness, uv).r;
+  vec3 rock_albedo = textureLod(rockAlbedo, uv, lighting.materialMipLevel).rgb;
+  float rock_roughness = textureLod(rockRoughness, uv, lighting.materialMipLevel).r;
 
-  vec3 snow_albedo = texture(snowAlbedo, uv).rgb;
-  float snow_roughness = texture(snowRoughness, uv).r;
+  vec3 snow_albedo = textureLod(snowAlbedo, uv, lighting.materialMipLevel).rgb;
+  float snow_roughness = textureLod(snowRoughness, uv, lighting.materialMipLevel).r;
 
   float sandWeight  = 1.0 - smoothstep(0.28, 0.32, heightMapH);
   float grassWeight = smoothstep(0.28, 0.32, heightMapH) * (1.0 - smoothstep(0.58, 0.62, heightMapH));

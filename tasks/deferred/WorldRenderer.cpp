@@ -318,8 +318,8 @@ void WorldRenderer::renderWorld(
     struct TerrainPushConstants
     {
       glm::mat4 mProjView;
-      float materialTiling;
-    } pc{worldViewProj, materialTiling};
+      float materialMipLevel;
+    } pc{worldViewProj, materialMipLevel};
 
     auto depthProgram = etna::get_shader_program("terrain_depth");
     auto depthSet = etna::create_descriptor_set(
@@ -508,7 +508,11 @@ void WorldRenderer::drawGui()
     heightMapNeedsRegeneration = true;
   }
 
-  ImGui::SliderFloat("Material detail", &materialTiling, 1.f, 50.f);
+  ImGui::SliderFloat(
+    "Material mip level",
+    &materialMipLevel,
+    0,
+    static_cast<float>(sandTextures.albedo.getMipLevelCount() - 1));
   ImGui::SliderFloat3("Light color", lightColor, 0.f, 1.f);
   ImGui::SliderFloat("Light X", &lightPos.x, -1.f, 1.f);
   ImGui::SliderFloat("Light Y", &lightPos.y, 1.f, 10.f);

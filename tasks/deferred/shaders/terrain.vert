@@ -4,7 +4,7 @@ layout(binding = 0) uniform sampler2D heightMap;
 
 layout(push_constant) uniform TerrainPushConstants {
     mat4 mProjView;
-    float materialTiling;
+    float materialMipLevel;
 } pushConstant;
 
 layout(location = 0) out vec2 outUV;
