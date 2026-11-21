@@ -262,10 +262,14 @@ void WorldRenderer::renderWorld(
       alignas(16) glm::vec3 lightPos;
       alignas(16) glm::vec3 eye;
       alignas(16) glm::vec3 lightColor;
-      float materialTiling;
+      float materialMipLevel;
     };
     PushConstants pc{
-      worldViewProj, lightPos, eye, {lightColor[0], lightColor[1], lightColor[2]}, materialTiling};
+      worldViewProj,
+      lightPos,
+      eye,
+      {lightColor[0], lightColor[1], lightColor[2]},
+      materialMipLevel};
     cmd_buf.pushConstants<PushConstants>(
       terrainPipeline.getVkPipelineLayout(),
       vk::ShaderStageFlagBits::eFragment | vk::ShaderStageFlagBits::eVertex,
@@ -291,7 +295,11 @@ void WorldRenderer::drawGui()
     heightMapNeedsRegeneration = true;
   }
 
-  ImGui::SliderFloat("Material detail", &materialTiling, 1.f, 50.f);
+  ImGui::SliderFloat(
+    "Material mip level",
+    &materialMipLevel,
+    0,
+    static_cast<float>(sandTextures.albedo.getMipLevelCount() - 1));
   ImGui::SliderFloat3("Light color", lightColor, 0.f, 1.f);
   ImGui::SliderFloat("Light X", &lightPos.x, -1.f, 1.f);
   ImGui::SliderFloat("Light Y", &lightPos.y, 1.f, 10.f);

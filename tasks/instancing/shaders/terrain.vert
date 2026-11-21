@@ -7,7 +7,7 @@ layout(push_constant) uniform TerrainPushConstants {
     vec3 lightPos;
     vec3 eye;
     vec3 lightColor;
-    float materialTiling;
+    float materialMipLevel;
 } pushConstant;
 
 layout(location = 0) out vec2 outUV;
