@@ -1,0 +1,125 @@
+#version 430
+
+layout(local_size_x = 64) in;
+
+layout(binding = 0) uniform sampler2D heightMap;
+
+struct Instance {
+    mat4 model;
+    vec4 color;
+};
+
+layout(binding = 1) writeonly buffer Instances {
+    Instance instances[];
+};
+
+layout(binding = 2) buffer DrawCommand {
+    uint indexCount;
+    uint instanceCount;
+    uint firstIndex;
+    int vertexOffset;
+    uint firstInstance;
+} drawCommand;
+
+layout(push_constant) uniform GenerationPushConstants {
+    mat4 projView;
+    vec4 eyeAndDistance;
+    vec4 densitySizeCell;
+    ivec2 firstCell;
+    uvec2 cellCount;
+    uvec2 gridResolution;
+    uint seed;
+    uint instanceCount;
+} pushConstant;
+
+// fbm function taken from here: https://thebookofshaders.com/13/
+float random (in vec2 st) {
+    return fract(sin(dot(st.xy,
+                         vec2(12.9898,78.233)))*
+        43758.5453123);
+}
+
+float terrain_height(vec2 uv) {
+    vec2 gridSize = vec2(pushConstant.gridResolution);
+    vec2 cell = floor(uv * gridSize);
+    vec2 weight = fract(uv * gridSize);
+    float h10 = texture(heightMap, (cell + vec2(1, 0)) / gridSize).r;
+    float h01 = texture(heightMap, (cell + vec2(0, 1)) / gridSize).r;
+    if (weight.x + weight.y <= 1.0) {
+        float h00 = texture(heightMap, cell / gridSize).r;
+        return h00 * (1.0 - weight.x - weight.y) + h10 * weight.x + h01 * weight.y;
+    }
+    float h11 = texture(heightMap, (cell + vec2(1, 1)) / gridSize).r;
+    return h11 * (weight.x + weight.y - 1.0) + h01 * (1.0 - weight.x) + h10 * (1.0 - weight.y);
+}
+
+bool inside_plane(vec4 plane, vec3 center, float radius) {
+    return dot(plane, vec4(center, 1.0)) >= -radius * length(plane.xyz);
+}
+
+bool inside_frustum(vec3 center, float radius) {
+    mat4 m = transpose(pushConstant.projView);
+    return inside_plane(m[3] + m[0], center, radius) &&
+        inside_plane(m[3] - m[0], center, radius) &&
+        inside_plane(m[3] + m[1], center, radius) &&
+        inside_plane(m[3] - m[1], center, radius) &&
+        inside_plane(m[2], center, radius) &&
+        inside_plane(m[3] - m[2], center, radius);
+}
+
+void main() {
+    uint index = gl_GlobalInvocationID.x;
+    if (index >= pushConstant.instanceCount)
+        return;
+
+    ivec2 cell = pushConstant.firstCell + ivec2(
+        index % pushConstant.cellCount.x, index / pushConstant.cellCount.x);
+    vec2 seed = vec2(float(cell.x + cell.y * 40), float(pushConstant.seed));
+    vec2 offset = vec2(random(seed), random(seed + vec2(0, 1)));
+    vec2 positionXZ = (vec2(cell) + offset) * pushConstant.densitySizeCell.w - 5.0;
+    float probability = random(seed + vec2(0, 2));
+    float angle = random(seed + vec2(0, 3)) * 6.28318530718;
+    float size = mix(pushConstant.densitySizeCell.y, pushConstant.densitySizeCell.z,
+        random(seed + vec2(0, 4)));
+    vec3 shape = vec3(
+        random(seed + vec2(0, 5)),
+        random(seed + vec2(0, 6)),
+        random(seed + vec2(0, 7))
+    );
+    vec3 color = vec3(
+        random(seed + vec2(0, 8)),
+        random(seed + vec2(0, 9)),
+        random(seed + vec2(0, 10))
+    );
+    vec3 scale = size * mix(vec3(0.8), vec3(1.2), shape);
+    float radius = 0.8660254 * max(scale.x, max(scale.y, scale.z));
+    if (length(positionXZ - pushConstant.eyeAndDistance.xz) >
+        pushConstant.eyeAndDistance.w + radius)
+        return;
+
+    vec2 uv = (positionXZ + 5.0) / 10.0;
+    float height = terrain_height(uv);
+    float density = pushConstant.densitySizeCell.x * smoothstep(0.28, 0.4, height) *
+        (1.0 - smoothstep(0.78, 0.88, height));
+    if (probability >= density)
+        return;
+
+    vec3 position = vec3(positionXZ.x, height - size * 0.08, positionXZ.y);
+    vec3 center = position + vec3(0.0, 0.5 * scale.y, 0.0);
+    if (length(center - pushConstant.eyeAndDistance.xyz) >
+        pushConstant.eyeAndDistance.w + radius || !inside_frustum(center, radius))
+        return;
+
+    float c = cos(angle);
+    float s = sin(angle);
+    mat4 model = mat4(
+        vec4(c * scale.x, 0.0, -s * scale.x, 0.0),
+        vec4(0.0, scale.y, 0.0, 0.0),
+        vec4(s * scale.z, 0.0, c * scale.z, 0.0),
+        vec4(position, 1.0)
+    );
+
+    uint instance = atomicAdd(drawCommand.instanceCount, 1u);
+    instances[instance].model = model;
+    instances[instance].color = vec4(mix(vec3(0.85), vec3(1.15), color), 1.0);
+}

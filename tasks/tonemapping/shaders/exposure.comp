@@ -1,0 +1,40 @@
+#version 430
+
+layout(local_size_x = 1) in;
+
+layout(binding = 1) readonly buffer LuminanceStats {
+    uint minLuminance;
+    uint maxLuminance;
+    uint histogram[100];
+} stats;
+layout(binding = 2) buffer Exposure {
+    float value;
+} exposure;
+layout(push_constant) uniform PushConstants {
+    float deltaTime;
+} pc;
+
+void main() {
+    float logMin = log2(uintBitsToFloat(stats.minLuminance));
+    float logMax = log2(uintBitsToFloat(stats.maxLuminance));
+    float logSum = 0.0;
+    uint count = 0u;
+    for (uint i = 0u; i < 100u; ++i) {
+        logSum += mix(logMin, logMax, (float(i) + 0.5) / 100.0) * float(stats.histogram[i]);
+        count += stats.histogram[i];
+    }
+    if (count == 0u) {
+        exposure.value = 1.0;
+        return;
+    }
+    float target = clamp(0.5 * (log2(0.18) - logSum / float(count)), -1.0, 1.0);
+    if (exposure.value > 0.0) {
+        float current = log2(exposure.value);
+        float blend = 1.0 - exp(-0.5 * pc.deltaTime);
+        float change = (target - current) * blend;
+        change = clamp(change, -0.5 * pc.deltaTime, 0.5 * pc.deltaTime);
+        exposure.value = exp2(current + change);
+    } else {
+        exposure.value = exp2(target);
+    }
+}
