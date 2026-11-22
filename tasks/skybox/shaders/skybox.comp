@@ -1,0 +1,131 @@
+#version 430
+
+layout(local_size_x = 32, local_size_y = 32) in;
+
+layout(binding = 0, rgba16f) uniform writeonly image2DArray skyMap;
+layout(binding = 1) uniform sampler3D cloudNoise;
+
+layout(push_constant) uniform SkyPushConstants {
+    vec4 sunDir;
+    vec4 sunColor;
+    vec4 cloudParams;
+    vec2 cloudHeights;
+    ivec2 steps;
+} pushConstant;
+
+vec3 skyColor(vec3 rayDir)
+{
+    float t = clamp(rayDir.y * 0.5 + 0.5, 0.0, 1.0);
+    vec3 color = mix(vec3(0.55, 0.75, 1.0), vec3(0.04, 0.12, 0.35), t);
+    float theta = acos(clamp(dot(rayDir, pushConstant.sunDir.xyz), -1.0, 1.0));
+    float glow = exp(-theta * theta * 9000.0) + exp(-theta * 42.0);
+    return color + glow * pushConstant.sunColor.rgb * pushConstant.sunColor.a;
+}
+
+float cloudDensity(vec3 p)
+{
+    float height = (p.y - pushConstant.cloudHeights.x) /
+        (pushConstant.cloudHeights.y - pushConstant.cloudHeights.x);
+    if (height <= 0.0 || height >= 1.0) {
+        return 0.0;
+    }
+    float shape = texture(cloudNoise, p * pushConstant.cloudParams.z).r;
+    float fade = smoothstep(0.0, 0.15, height) * (1.0 - smoothstep(0.7, 1.0, height));
+    fade *= 1.0 - smoothstep(pushConstant.cloudParams.w * 0.5,
+                             pushConstant.cloudParams.w, length(p));
+    return max(shape - (1.0 - pushConstant.cloudParams.x), 0.0) *
+        pushConstant.cloudParams.y * fade;
+}
+
+float cloudShadow(vec3 p)
+{
+    if (pushConstant.steps.y <= 0) {
+        return 1.0;
+    }
+    vec3 sunDir = pushConstant.sunDir.xyz;
+    float distance;
+    if (sunDir.y > 0.0) {
+        distance = (pushConstant.cloudHeights.y - p.y) / sunDir.y;
+    } else if (sunDir.y < 0.0) {
+        distance = (pushConstant.cloudHeights.x - p.y) / sunDir.y;
+    } else {
+        return 0.0;
+    }
+    float stepLength = distance / float(pushConstant.steps.y);
+    float opticalDepth = 0.0;
+    for (int i = 0; i < pushConstant.steps.y; ++i) {
+        vec3 position = p + sunDir * (float(i) + 0.5) * stepLength;
+        opticalDepth += cloudDensity(position) * stepLength;
+    }
+    return exp(-opticalDepth);
+}
+
+vec4 skyWithClouds(vec3 rayDir)
+{
+    vec3 background = skyColor(rayDir);
+    if (rayDir.y == 0.0 || pushConstant.cloudParams.y <= 0.0) {
+        return vec4(background, 1.0);
+    }
+    float t0 = pushConstant.cloudHeights.x / rayDir.y;
+    float t1 = pushConstant.cloudHeights.y / rayDir.y;
+    float start = max(0.0, min(t0, t1));
+    float end = min(max(t0, t1), pushConstant.cloudParams.w);
+    if (end <= start) {
+        return vec4(background, 1.0);
+    }
+
+    float stepLength = (end - start) / float(pushConstant.steps.x);
+    float transmittance = 1.0;
+    vec3 color = vec3(0.0);
+    vec3 ambient = skyColor(vec3(0.0, 1.0, 0.0)) * 0.25;
+    const float M_PI = 3.14159265358979323846264338327950288;
+    for (int i = 0; i < pushConstant.steps.x; ++i) {
+        vec3 p = rayDir * (start + (float(i) + 0.5) * stepLength);
+        float density = cloudDensity(p);
+        if (density <= 0.0) {
+            continue;
+        }
+        float stepTransmittance = exp(-density * stepLength);
+        vec3 light = ambient + pushConstant.sunColor.rgb * pushConstant.sunColor.a *
+            cloudShadow(p) / (4.0 * M_PI);
+        color += transmittance * (1.0 - stepTransmittance) * light;
+        transmittance *= stepTransmittance;
+        if (transmittance < 0.01) {
+            break;
+        }
+    }
+    return vec4(color + transmittance * background, transmittance);
+}
+
+void main()
+{
+    ivec3 pixel = ivec3(gl_GlobalInvocationID);
+    ivec3 size = imageSize(skyMap);
+    if (any(greaterThanEqual(pixel, size))) {
+        return;
+    }
+
+    vec2 uv = (vec2(pixel.xy) + 0.5) / vec2(size.xy) * 2.0 - 1.0;
+    vec3 rayDir;
+    switch (pixel.z) {
+    case 0:
+        rayDir = vec3(1.0, -uv.y, -uv.x);
+        break;
+    case 1:
+        rayDir = vec3(-1.0, -uv.y, uv.x);
+        break;
+    case 2:
+        rayDir = vec3(uv.x, 1.0, uv.y);
+        break;
+    case 3:
+        rayDir = vec3(uv.x, -1.0, -uv.y);
+        break;
+    case 4:
+        rayDir = vec3(uv.x, -uv.y, 1.0);
+        break;
+    case 5:
+        rayDir = vec3(-uv.x, -uv.y, -1.0);
+        break;
+    }
+    imageStore(skyMap, pixel, skyWithClouds(normalize(rayDir)));
+}

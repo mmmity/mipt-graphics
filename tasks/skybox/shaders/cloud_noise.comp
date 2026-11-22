@@ -1,0 +1,50 @@
+#version 430
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 8) in;
+
+layout(binding = 0, r32f) uniform writeonly image3D cloudNoise;
+
+float hash(vec3 p) {vec3 p3 = fract(p * 0.13); p3 += dot(p3, p3.yzx + 3.333); return fract((p3.x + p3.y) * p3.z); }
+
+float noise(vec3 st, float period)
+{
+    vec3 i = floor(st);
+    vec3 f = fract(st);
+    vec3 u = f * f * (3.0 - 2.0 * f);
+    float a = hash(mod(i, period));
+    float b = hash(mod(i + vec3(1, 0, 0), period));
+    float c = hash(mod(i + vec3(0, 1, 0), period));
+    float d = hash(mod(i + vec3(1, 1, 0), period));
+    float e = hash(mod(i + vec3(0, 0, 1), period));
+    float f1 = hash(mod(i + vec3(1, 0, 1), period));
+    float g = hash(mod(i + vec3(0, 1, 1), period));
+    float h = hash(mod(i + vec3(1, 1, 1), period));
+    return mix(mix(mix(a, b, u.x), mix(c, d, u.x), u.y),
+               mix(mix(e, f1, u.x), mix(g, h, u.x), u.y), u.z);
+}
+
+float fBm(vec3 st)
+{
+    float value = 0.0;
+    float amplitude = 0.5;
+    float period = 4.0;
+    st *= period;
+    for (int i = 0; i < 4; ++i) {
+        value += amplitude * noise(st, period);
+        st = st * 2.0;
+        period *= 2.0;
+        amplitude *= 0.5;
+    }
+    return value;
+}
+
+void main()
+{
+    ivec3 pixel = ivec3(gl_GlobalInvocationID);
+    ivec3 size = imageSize(cloudNoise);
+    if (any(greaterThanEqual(pixel, size))) {
+        return;
+    }
+    vec3 st = (vec3(pixel) + 0.5) / vec3(size);
+    imageStore(cloudNoise, pixel, vec4(fBm(st)));
+}
