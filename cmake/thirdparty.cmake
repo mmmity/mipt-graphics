@@ -54,11 +54,18 @@ CPMAddPackage(
 CPMAddPackage(
   NAME etna
   GITHUB_REPOSITORY AlexandrShcherbakov/etna
-  VERSION 1.15.0
+  VERSION 1.16.0
 )
 
 # Type-erased function containers that actually work
 CPMAddPackage(
   GITHUB_REPOSITORY Naios/function2
   GIT_TAG 4.2.4
+)
+
+CPMAddPackage(
+  NAME stb
+  GITHUB_REPOSITORY nothings/stb
+  GIT_TAG master
+  DOWNLOAD_ONLY YES
 )
