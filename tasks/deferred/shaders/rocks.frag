@@ -7,7 +7,8 @@ layout(location = 0) in vec2 inUV;
 layout(location = 2) in vec3 inNormal;
 layout(location = 3) in vec3 inColor;
 layout(location = 0) out vec4 outAlbedo;
-layout(location = 1) out vec4 outNormal;
+layout(location = 1) out vec2 outNormal;
+layout(location = 2) out vec4 outMaterial;
 
 vec2 encodeNormal(vec3 normal)
 {
@@ -20,6 +21,7 @@ vec2 encodeNormal(vec3 normal)
 
 void main() {
     vec3 material = texture(roughnessMetallic, inUV).rgb;
-    outAlbedo = vec4(texture(albedo, inUV).rgb * inColor, material.r);
-    outNormal = vec4(encodeNormal(normalize(inNormal)), clamp(material.g, 0.045, 1.0), 0.0);
+    outAlbedo = vec4(texture(albedo, inUV).rgb * inColor, 1.0);
+    outNormal = encodeNormal(normalize(inNormal));
+    outMaterial = vec4(clamp(material.g, 0.045, 1.0), material.b, material.r, 1.0);
 }

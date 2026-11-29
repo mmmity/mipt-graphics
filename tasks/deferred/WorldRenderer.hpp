@@ -54,8 +54,11 @@ private:
   etna::Image depth;
   etna::Image gBufferAlbedo;
   etna::Image gBufferNormal;
+  etna::Image gBufferMaterial;
   etna::Image decalAlbedo;
   etna::Image decalNormal;
+  etna::Image decalMaterial;
+  etna::Buffer decalInstances;
   etna::GraphicsPipeline terrainDepthPipeline;
   etna::GraphicsPipeline deferredPipeline;
   etna::GraphicsPipeline decalPipeline;
@@ -84,6 +87,13 @@ private:
   Textures grassTextures;
   Textures rockTextures;
   Textures snowTextures;
+
+  struct DecalInstance
+  {
+    glm::mat4 decalToClip;
+    glm::mat4 worldToDecal;
+    glm::vec4 strength;
+  };
 
   struct Decal
   {

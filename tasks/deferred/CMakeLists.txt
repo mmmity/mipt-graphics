@@ -30,5 +30,6 @@ target_add_shaders(deferred
   shaders/rocks.frag
   shaders/deferred.vert
   shaders/deferred.frag
+  shaders/decals.vert
   shaders/decals.frag
 )

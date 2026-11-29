@@ -38,25 +38,48 @@ void WorldRenderer::allocateResources(glm::uvec2 swapchain_resolution)
     .extent = vk::Extent3D{resolution.x, resolution.y, 1},
     .name = "gbuffer_albedo",
     .format = vk::Format::eR8G8B8A8Unorm,
-    .imageUsage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled,
+    .imageUsage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
+      vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst,
   });
   gBufferNormal = ctx.createImage(etna::Image::CreateInfo{
     .extent = vk::Extent3D{resolution.x, resolution.y, 1},
     .name = "gbuffer_normal",
+    .format = vk::Format::eR8G8Unorm,
+    .imageUsage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
+      vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst,
+  });
+  gBufferMaterial = ctx.createImage(etna::Image::CreateInfo{
+    .extent = vk::Extent3D{resolution.x, resolution.y, 1},
+    .name = "gbuffer_material",
     .format = vk::Format::eR8G8B8A8Unorm,
-    .imageUsage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled,
+    .imageUsage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
+      vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst,
   });
   decalAlbedo = ctx.createImage(etna::Image::CreateInfo{
     .extent = vk::Extent3D{resolution.x, resolution.y, 1},
     .name = "decal_albedo",
     .format = vk::Format::eR8G8B8A8Unorm,
-    .imageUsage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled,
+    .imageUsage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
+      vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst,
   });
   decalNormal = ctx.createImage(etna::Image::CreateInfo{
     .extent = vk::Extent3D{resolution.x, resolution.y, 1},
     .name = "decal_normal",
+    .format = vk::Format::eR8G8Unorm,
+    .imageUsage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
+      vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst,
+  });
+  decalMaterial = ctx.createImage(etna::Image::CreateInfo{
+    .extent = vk::Extent3D{resolution.x, resolution.y, 1},
+    .name = "decal_material",
     .format = vk::Format::eR8G8B8A8Unorm,
-    .imageUsage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled,
+    .imageUsage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
+      vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst,
+  });
+  decalInstances = ctx.createBuffer(etna::Buffer::CreateInfo{
+    .size = decals.size() * sizeof(DecalInstance),
+    .bufferUsage = vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst,
+    .name = "decal_instances",
   });
   constants = ctx.createBuffer(etna::Buffer::CreateInfo{
     .size = sizeof(glm::mat4) + 3 * sizeof(glm::vec4),
@@ -126,7 +149,7 @@ void WorldRenderer::loadShaders()
     "deferred",
     {DEFERRED_SHADERS_ROOT "deferred.vert.spv", DEFERRED_SHADERS_ROOT "deferred.frag.spv"});
   etna::create_program(
-    "decals", {DEFERRED_SHADERS_ROOT "deferred.vert.spv", DEFERRED_SHADERS_ROOT "decals.frag.spv"});
+    "decals", {DEFERRED_SHADERS_ROOT "decals.vert.spv", DEFERRED_SHADERS_ROOT "decals.frag.spv"});
 }
 
 void WorldRenderer::setupPipelines(vk::Format swapchain_format)
@@ -136,7 +159,8 @@ void WorldRenderer::setupPipelines(vk::Format swapchain_format)
   generateHeightMapPipeline =
     pipelineManager.createComputePipeline("height_map", etna::ComputePipeline::CreateInfo{});
 
-  std::vector<vk::Format> colorFormats{gBufferAlbedo.getFormat(), gBufferNormal.getFormat()};
+  std::vector<vk::Format> colorFormats{
+    gBufferAlbedo.getFormat(), gBufferNormal.getFormat(), gBufferMaterial.getFormat()};
   terrainPipeline = pipelineManager.createGraphicsPipeline(
     "terrain",
     etna::GraphicsPipeline::CreateInfo{
@@ -191,12 +215,25 @@ void WorldRenderer::setupPipelines(vk::Format swapchain_format)
   decalPipeline = pipelineManager.createGraphicsPipeline(
     "decals",
     etna::GraphicsPipeline::CreateInfo{
+      .rasterizationConfig =
+        vk::PipelineRasterizationStateCreateInfo{
+          .polygonMode = vk::PolygonMode::eFill,
+          .cullMode = vk::CullModeFlagBits::eFront,
+          .frontFace = vk::FrontFace::eCounterClockwise,
+          .lineWidth = 1.f,
+        },
       .blendingConfig =
         {
           .attachments = std::vector<vk::PipelineColorBlendAttachmentState>(
             colorFormats.size(),
             vk::PipelineColorBlendAttachmentState{
-              .blendEnable = vk::False,
+              .blendEnable = vk::True,
+              .srcColorBlendFactor = vk::BlendFactor::eSrcAlpha,
+              .dstColorBlendFactor = vk::BlendFactor::eOneMinusSrcAlpha,
+              .colorBlendOp = vk::BlendOp::eAdd,
+              .srcAlphaBlendFactor = vk::BlendFactor::eZero,
+              .dstAlphaBlendFactor = vk::BlendFactor::eOne,
+              .alphaBlendOp = vk::BlendOp::eAdd,
               .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
                 vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA,
             }),
@@ -351,7 +388,8 @@ void WorldRenderer::renderWorld(
         cmd_buf,
         {{0, 0}, {resolution.x, resolution.y}},
         {{.image = gBufferAlbedo.get(), .view = gBufferAlbedo.getView({})},
-         {.image = gBufferNormal.get(), .view = gBufferNormal.getView({})}},
+         {.image = gBufferNormal.get(), .view = gBufferNormal.getView({})},
+         {.image = gBufferMaterial.get(), .view = gBufferMaterial.getView({})}},
         {.image = depth.get(), .view = depth.getView({}), .loadOp = vk::AttachmentLoadOp::eLoad});
 
       cmd_buf.bindPipeline(vk::PipelineBindPoint::eGraphics, terrainPipeline.getVkPipeline());
@@ -395,69 +433,120 @@ void WorldRenderer::renderWorld(
   etna::set_state(
     cmd_buf,
     constants.get(),
-    vk::PipelineStageFlagBits2::eFragmentShader,
+    vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eFragmentShader,
     vk::AccessFlagBits2::eUniformRead);
 
   {
     ETNA_PROFILE_GPU(cmd_buf, renderDecals);
 
-    auto program = etna::get_shader_program("decals");
-    for (auto& decal : decals)
+    std::vector<DecalInstance> instances;
+    std::vector<etna::Binding> bindings{
+      etna::Binding{
+        1, gBufferNormal.genBinding(terrainSampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal)},
+      etna::Binding{
+        2,
+        gBufferMaterial.genBinding(terrainSampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal)},
+      etna::Binding{
+        3, depth.genBinding(terrainSampler.get(), vk::ImageLayout::eDepthStencilReadOnlyOptimal)},
+      etna::Binding{4, constants.genBinding()},
+      etna::Binding{8, decalInstances.genBinding()}};
+    for (size_t i = 0; i < decals.size(); ++i)
     {
-      auto set = etna::create_descriptor_set(
-        program.getDescriptorLayoutId(0),
-        cmd_buf,
-        {etna::Binding{
-           0,
-           gBufferAlbedo.genBinding(terrainSampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal)},
-         etna::Binding{
-           1,
-           gBufferNormal.genBinding(terrainSampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal)},
-         etna::Binding{
-           3,
-           depth.genBinding(terrainSampler.get(), vk::ImageLayout::eDepthStencilReadOnlyOptimal)},
-         etna::Binding{4, constants.genBinding()},
-         etna::Binding{
-           5,
-           decal.textures->albedo.genBinding(
-             terrainSampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal)},
-         etna::Binding{
-           6,
-           decal.textures->roughness.genBinding(
-             terrainSampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal)},
-         etna::Binding{
-           7,
-           decal.textures->height.genBinding(
-             terrainSampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal)}});
-      auto vkSet = set.getVkSet();
+      auto& decal = decals[i];
       auto model = glm::translate(glm::mat4(1.f), decal.position) *
         glm::rotate(glm::mat4(1.f), decal.rotation, glm::vec3(0.f, 1.f, 0.f)) *
         glm::scale(glm::mat4(1.f), decal.size);
-      struct DecalPushConstants
-      {
-        glm::mat4 worldToDecal;
-        glm::vec4 strength;
-      } pc{
+      instances.push_back(DecalInstance{
+        worldViewProj * model,
         glm::inverse(model),
-        {decalOpacity, decalColorStrength, decalNormalStrength, decalRoughnessStrength}};
-      {
-        etna::RenderTargetState renderTargets(
-          cmd_buf,
-          {{0, 0}, {resolution.x, resolution.y}},
-          {{.image = decalAlbedo.get(), .view = decalAlbedo.getView({})},
-           {.image = decalNormal.get(), .view = decalNormal.getView({})}},
-          {});
-        auto layout = decalPipeline.getVkPipelineLayout();
-        cmd_buf.bindPipeline(vk::PipelineBindPoint::eGraphics, decalPipeline.getVkPipeline());
-        cmd_buf.bindDescriptorSets(
-          vk::PipelineBindPoint::eGraphics, layout, 0, 1, &vkSet, 0, nullptr);
-        cmd_buf.pushConstants<DecalPushConstants>(
-          layout, vk::ShaderStageFlagBits::eFragment, 0, pc);
-        cmd_buf.draw(3, 1, 0, 0);
-      }
-      std::swap(gBufferAlbedo, decalAlbedo);
-      std::swap(gBufferNormal, decalNormal);
+        {decalOpacity, decalColorStrength, decalNormalStrength, decalRoughnessStrength}});
+      bindings.emplace_back(
+        5,
+        decal.textures->albedo.genBinding(
+          terrainSampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal),
+        static_cast<uint32_t>(i));
+      bindings.emplace_back(
+        6,
+        decal.textures->roughness.genBinding(
+          terrainSampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal),
+        static_cast<uint32_t>(i));
+      bindings.emplace_back(
+        7,
+        decal.textures->height.genBinding(
+          terrainSampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal),
+        static_cast<uint32_t>(i));
     }
+    etna::set_state(
+      cmd_buf,
+      decalInstances.get(),
+      vk::PipelineStageFlagBits2::eTransfer,
+      vk::AccessFlagBits2::eTransferWrite);
+    etna::flush_barriers(cmd_buf);
+    cmd_buf.updateBuffer(
+      decalInstances.get(), 0, instances.size() * sizeof(DecalInstance), instances.data());
+    etna::set_state(
+      cmd_buf,
+      decalInstances.get(),
+      vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eFragmentShader,
+      vk::AccessFlagBits2::eShaderRead);
+
+    std::vector<etna::Image*> sources{&gBufferAlbedo, &gBufferNormal, &gBufferMaterial};
+    std::vector<etna::Image*> targets{&decalAlbedo, &decalNormal, &decalMaterial};
+    for (size_t i = 0; i < sources.size(); ++i)
+    {
+      etna::set_state(
+        cmd_buf,
+        sources[i]->get(),
+        vk::PipelineStageFlagBits2::eTransfer,
+        vk::AccessFlagBits2::eTransferRead,
+        vk::ImageLayout::eTransferSrcOptimal,
+        vk::ImageAspectFlagBits::eColor);
+      etna::set_state(
+        cmd_buf,
+        targets[i]->get(),
+        vk::PipelineStageFlagBits2::eTransfer,
+        vk::AccessFlagBits2::eTransferWrite,
+        vk::ImageLayout::eTransferDstOptimal,
+        vk::ImageAspectFlagBits::eColor);
+      etna::flush_barriers(cmd_buf);
+      vk::ImageCopy region{
+        .srcSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+        .dstSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+        .extent = {resolution.x, resolution.y, 1},
+      };
+      cmd_buf.copyImage(
+        sources[i]->get(),
+        vk::ImageLayout::eTransferSrcOptimal,
+        targets[i]->get(),
+        vk::ImageLayout::eTransferDstOptimal,
+        {region});
+    }
+    auto program = etna::get_shader_program("decals");
+    auto set = etna::create_descriptor_set(program.getDescriptorLayoutId(0), cmd_buf, bindings);
+    auto vkSet = set.getVkSet();
+    {
+      etna::RenderTargetState renderTargets(
+        cmd_buf,
+        {{0, 0}, {resolution.x, resolution.y}},
+        {{.image = decalAlbedo.get(),
+          .view = decalAlbedo.getView({}),
+          .loadOp = vk::AttachmentLoadOp::eLoad},
+         {.image = decalNormal.get(),
+          .view = decalNormal.getView({}),
+          .loadOp = vk::AttachmentLoadOp::eLoad},
+         {.image = decalMaterial.get(),
+          .view = decalMaterial.getView({}),
+          .loadOp = vk::AttachmentLoadOp::eLoad}},
+        {});
+      auto layout = decalPipeline.getVkPipelineLayout();
+      cmd_buf.bindPipeline(vk::PipelineBindPoint::eGraphics, decalPipeline.getVkPipeline());
+      cmd_buf.bindDescriptorSets(
+        vk::PipelineBindPoint::eGraphics, layout, 0, 1, &vkSet, 0, nullptr);
+      cmd_buf.draw(36, static_cast<uint32_t>(decals.size()), 0, 0);
+    }
+    std::swap(gBufferAlbedo, decalAlbedo);
+    std::swap(gBufferNormal, decalNormal);
+    std::swap(gBufferMaterial, decalMaterial);
   }
 
   {
@@ -473,6 +562,9 @@ void WorldRenderer::renderWorld(
        etna::Binding{
          1,
          gBufferNormal.genBinding(terrainSampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal)},
+       etna::Binding{
+         2,
+         gBufferMaterial.genBinding(terrainSampler.get(), vk::ImageLayout::eShaderReadOnlyOptimal)},
        etna::Binding{
          3, depth.genBinding(terrainSampler.get(), vk::ImageLayout::eDepthStencilReadOnlyOptimal)},
        etna::Binding{4, constants.genBinding()}});

@@ -4,6 +4,7 @@ const float M_PI = 3.14159265358979323846264338327950288;
 
 layout(binding = 0) uniform sampler2D gBufferAlbedo;
 layout(binding = 1) uniform sampler2D gBufferNormal;
+layout(binding = 2) uniform sampler2D gBufferMaterial;
 layout(binding = 3) uniform sampler2D gBufferDepth;
 
 layout(binding = 4) uniform LightingConstants {
@@ -63,10 +64,10 @@ void main() {
 
     vec4 position = lighting.inverseProjView * vec4(inUV * 2.0 - 1.0, depth, 1.0);
     vec3 p = position.xyz / position.w;
-    vec4 normalMaterial = texture(gBufferNormal, inUV);
-    vec3 n = decodeNormal(normalMaterial.rg);
+    vec3 n = decodeNormal(texture(gBufferNormal, inUV).rg);
+    vec3 material = texture(gBufferMaterial, inUV).rgb;
     vec3 baseColor = texture(gBufferAlbedo, inUV).rgb;
-    vec2 rm = normalMaterial.ba;
+    vec2 rm = material.rg;
 
     vec3 l = normalize(lighting.lightPos.xyz - p);
     vec3 w = normalize(lighting.eye.xyz - p);
@@ -80,6 +81,7 @@ void main() {
     vec3 specFresnel = fresnel(F0, wh);
     vec3 spec = cookTorrance(nl, nw, nh, wh, specFresnel, rm.r) * nl / max (0.001, 4.0 * nl * nw);
     vec3 diff = (vec3(1.0) - specFresnel) * nl / M_PI;
+    vec3 ambient = 0.03 * baseColor * material.b;
     float gamma = 2.2;
-    outColor = pow(vec4((diff * mix(baseColor, vec3(0.0), rm.g) + spec) * lighting.lightColor.rgb, 1.0), vec4(1.0 / gamma));
+    outColor = pow(vec4(ambient + (diff * mix(baseColor, vec3(0.0), rm.g) + spec) * lighting.lightColor.rgb, 1.0), vec4(1.0 / gamma));
 }

@@ -4,7 +4,8 @@ layout(binding = 0) uniform sampler2D heightMap;
 
 layout(location = 0) in vec2 inUV;
 layout(location = 0) out vec4 outAlbedo;
-layout(location = 1) out vec4 outNormal;
+layout(location = 1) out vec2 outNormal;
+layout(location = 2) out vec4 outMaterial;
 
 layout(set = 0, binding = 1) uniform sampler2D sandAlbedo;
 layout(set = 0, binding = 2) uniform sampler2D sandRoughness;
@@ -72,5 +73,6 @@ void main() {
   vec3 albedo = sand_albedo * weights.r + grass_albedo * weights.g + rock_albedo * weights.b + snow_albedo * weights.a;
   float roughness = sand_roughness * weights.r + grass_roughness * weights.g + rock_roughness * weights.b + snow_roughness * weights.a;
   outAlbedo = vec4(albedo, 1.0);
-  outNormal = vec4(encodeNormal(normal), roughness, 0.0);
+  outNormal = encodeNormal(normal);
+  outMaterial = vec4(roughness, 0.0, 1.0, 1.0);
 }
