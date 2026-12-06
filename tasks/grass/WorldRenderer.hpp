@@ -16,6 +16,7 @@
 #include "FramePacket.hpp"
 #include "Textures.hpp"
 #include "Rocks.hpp"
+#include "Grass.hpp"
 
 class WorldRenderer
 {
@@ -51,6 +52,7 @@ private:
   } pushConst2M;
 
   Rocks rocks;
+  Grass grassRenderer;
   etna::Image depth;
   etna::Image gBufferAlbedo;
   etna::Image gBufferNormal;
@@ -116,10 +118,17 @@ private:
   glm::vec3 lightPos = {0.f, 3.f, 0.f};
   float lightColor[3] = {1.f, 1.f, 1.f};
   glm::vec3 eye{};
+  float currentTime = 0.f;
 
   float materialMipLevel = 0.f;
   float rockDensity = 0.5f;
   float rockDrawDistance = 20.f;
+  float grassDrawDistance = 30.f;
+  float grassDensity = 1.f;
+  float grassHeightScale = 1.f;
+  float windDirection = 45.f;
+  float windStrength = 0.3f;
+  float windSpeed = 2.f;
   float rockMinSize = 0.045f;
   float rockMaxSize = 0.16f;
 };

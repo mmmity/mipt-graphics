@@ -6,6 +6,7 @@ add_executable(grass
   Textures.cpp
   WorldRenderer.cpp
   Rocks.cpp
+  Grass.cpp
 )
 
 target_compile_definitions(grass PRIVATE
@@ -26,6 +27,9 @@ target_add_shaders(grass
   shaders/terrain.frag
   shaders/heightmap.comp
   shaders/rocks.comp
+  shaders/grass.comp
+  shaders/grass.vert
+  shaders/grass.frag
   shaders/rocks.vert
   shaders/rocks.frag
   shaders/deferred.vert

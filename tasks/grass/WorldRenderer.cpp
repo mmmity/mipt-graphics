@@ -89,6 +89,7 @@ void WorldRenderer::allocateResources(glm::uvec2 swapchain_resolution)
 
   loadTextures();
   rocks.loadModels();
+  grassRenderer.loadGeometry();
 }
 
 void WorldRenderer::loadTextures()
@@ -142,12 +143,10 @@ void WorldRenderer::loadShaders()
 {
   etna::create_program("height_map", {GRASS_SHADERS_ROOT "heightmap.comp.spv"});
   etna::create_program(
-    "terrain",
-    {GRASS_SHADERS_ROOT "terrain.vert.spv", GRASS_SHADERS_ROOT "terrain.frag.spv"});
+    "terrain", {GRASS_SHADERS_ROOT "terrain.vert.spv", GRASS_SHADERS_ROOT "terrain.frag.spv"});
   etna::create_program("terrain_depth", {GRASS_SHADERS_ROOT "terrain.vert.spv"});
   etna::create_program(
-    "deferred",
-    {GRASS_SHADERS_ROOT "deferred.vert.spv", GRASS_SHADERS_ROOT "deferred.frag.spv"});
+    "deferred", {GRASS_SHADERS_ROOT "deferred.vert.spv", GRASS_SHADERS_ROOT "deferred.frag.spv"});
   etna::create_program(
     "decals", {GRASS_SHADERS_ROOT "decals.vert.spv", GRASS_SHADERS_ROOT "decals.frag.spv"});
 }
@@ -211,6 +210,7 @@ void WorldRenderer::setupPipelines(vk::Format swapchain_format)
       .fragmentShaderOutput = {.depthAttachmentFormat = depth.getFormat()},
     });
   rocks.setupPipeline(colorFormats, depth.getFormat());
+  grassRenderer.setupPipeline(colorFormats, depth.getFormat());
 
   decalPipeline = pipelineManager.createGraphicsPipeline(
     "decals",
@@ -256,6 +256,7 @@ void WorldRenderer::debugInput(const Keyboard&) {}
 void WorldRenderer::update(const FramePacket& packet)
 {
   ZoneScoped;
+  currentTime = packet.currentTime;
 
   // calc camera matrix
   {
@@ -310,6 +311,24 @@ void WorldRenderer::renderWorld(
       rockDrawDistance,
       {rockMinSize, rockMaxSize});
     rocks.prepareRender(cmd_buf);
+    glm::vec4 wind{
+      glm::cos(glm::radians(windDirection)),
+      glm::sin(glm::radians(windDirection)),
+      windStrength,
+      windSpeed,
+    };
+    grassRenderer.generateInstances(
+      cmd_buf,
+      heightMap,
+      terrainSampler.get(),
+      triangleGridResolution,
+      worldViewProj,
+      eye,
+      grassDrawDistance,
+      grassDensity,
+      grassHeightScale,
+      windStrength);
+    grassRenderer.prepareRender(cmd_buf);
 
     auto terrainProgram = etna::get_shader_program("terrain");
     auto set = etna::create_descriptor_set(
@@ -379,6 +398,7 @@ void WorldRenderer::renderWorld(
       cmd_buf.pushConstants<TerrainPushConstants>(layout, vk::ShaderStageFlagBits::eVertex, 0, pc);
       cmd_buf.draw(triangleGridResolution.x * triangleGridResolution.y * 6, 1, 0, 0);
       rocks.render(cmd_buf, worldViewProj, true);
+      grassRenderer.render(cmd_buf, worldViewProj, currentTime, wind, true);
     }
 
     {
@@ -409,6 +429,7 @@ void WorldRenderer::renderWorld(
 
       cmd_buf.draw(triangleGridResolution.x * triangleGridResolution.y * 6, 1, 0, 0);
       rocks.render(cmd_buf, worldViewProj);
+      grassRenderer.render(cmd_buf, worldViewProj, currentTime, wind);
     }
   }
 
@@ -614,6 +635,13 @@ void WorldRenderer::drawGui()
   ImGui::SliderFloat("Rock draw distance", &rockDrawDistance, 0.5f, 30.f);
   ImGui::SliderFloat("Rock min size", &rockMinSize, 0.02f, rockMaxSize);
   ImGui::SliderFloat("Rock max size", &rockMaxSize, rockMinSize, 0.5f);
+
+  ImGui::SliderFloat("Grass density", &grassDensity, 0.f, 1.f);
+  ImGui::SliderFloat("Grass height scale", &grassHeightScale, 0.25f, 3.f);
+  ImGui::SliderFloat("Grass draw distance", &grassDrawDistance, 0.5f, 30.f);
+  ImGui::SliderFloat("Wind direction", &windDirection, 0.f, 360.f);
+  ImGui::SliderFloat("Wind strength", &windStrength, 0.f, 1.f);
+  ImGui::SliderFloat("Wind speed", &windSpeed, 0.f, 5.f);
 
   ImGui::SliderFloat("Decal opacity", &decalOpacity, 0.f, 1.f);
   ImGui::SliderFloat("Decal color strength", &decalColorStrength, 0.f, 1.f);
