@@ -1,0 +1,121 @@
+#version 430
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(binding = 0) uniform sampler2D heightMap;
+layout(binding = 1) uniform sampler2D placementMask;
+
+struct Instance {
+    vec4 positionHeight;
+    vec4 widthDirection;
+    vec4 colorDistance;
+};
+
+layout(binding = 2) writeonly buffer Instances {
+    Instance instances[];
+};
+
+layout(binding = 3) buffer DrawCommand {
+    uint vertexCount;
+    uint instanceCount;
+    uint firstVertex;
+    uint firstInstance;
+} drawCommand;
+
+layout(push_constant) uniform GenerationPushConstants {
+    mat4 projView;
+    vec4 eyeAndDistance;
+    ivec2 firstCell;
+    uvec2 cellCount;
+    uvec2 placementResolution;
+    uvec2 gridResolution;
+    uint seed;
+    float density;
+    float heightScale;
+    float windStrength;
+} pushConstant;
+
+// fbm function taken from here: https://thebookofshaders.com/13/
+float random (in vec2 st) {
+    return fract(sin(dot(st.xy,
+                         vec2(12.9898,78.233)))*
+        43758.5453123);
+}
+
+float terrain_height(vec2 uv) {
+    vec2 gridSize = vec2(pushConstant.gridResolution);
+    vec2 cell = floor(uv * gridSize);
+    vec2 weight = fract(uv * gridSize);
+    float h10 = texture(heightMap, (cell + vec2(1, 0)) / gridSize).r;
+    float h01 = texture(heightMap, (cell + vec2(0, 1)) / gridSize).r;
+    if (weight.x + weight.y <= 1.0) {
+        float h00 = texture(heightMap, cell / gridSize).r;
+        return h00 * (1.0 - weight.x - weight.y) + h10 * weight.x + h01 * weight.y;
+    }
+    float h11 = texture(heightMap, (cell + vec2(1, 1)) / gridSize).r;
+    return h11 * (weight.x + weight.y - 1.0) + h01 * (1.0 - weight.x) + h10 * (1.0 - weight.y);
+}
+
+bool inside_plane(vec4 plane, vec3 center, float radius) {
+    return dot(plane, vec4(center, 1.0)) >= -radius * length(plane.xyz);
+}
+
+bool inside_frustum(vec3 center, float radius) {
+    mat4 m = transpose(pushConstant.projView);
+    return inside_plane(m[3] + m[0], center, radius) &&
+        inside_plane(m[3] - m[0], center, radius) &&
+        inside_plane(m[3] + m[1], center, radius) &&
+        inside_plane(m[3] - m[1], center, radius) &&
+        inside_plane(m[2], center, radius) &&
+        inside_plane(m[3] - m[2], center, radius);
+}
+
+void main() {
+    uvec2 localCell = gl_GlobalInvocationID.xy;
+    if (any(greaterThanEqual(localCell, pushConstant.cellCount))) {
+        return;
+    }
+    uvec2 cell = uvec2(pushConstant.firstCell) + localCell;
+    uint index = cell.x + cell.y * pushConstant.placementResolution.x;
+
+    vec2 seed = vec2(float(index), float(pushConstant.seed));
+    vec2 offset = vec2(random(seed), random(seed + vec2(0, 1)));
+    vec2 uv = (vec2(cell) + offset) / vec2(pushConstant.placementResolution);
+    vec2 positionXZ = uv * 10.0 - 5.0;
+    if (length(positionXZ - pushConstant.eyeAndDistance.xz) >= pushConstant.eyeAndDistance.w) {
+        return;
+    }
+    float height = terrain_height(uv);
+    vec3 position = vec3(positionXZ.x, height, positionXZ.y);
+    float distanceToCamera = length(position - pushConstant.eyeAndDistance.xyz);
+    if (distanceToCamera >= pushConstant.eyeAndDistance.w) {
+        return;
+    }
+    float grassWeight = smoothstep(0.28, 0.32, height) *
+        (1.0 - smoothstep(0.58, 0.62, height));
+    float distanceWeight = 1.0 - smoothstep(
+        pushConstant.eyeAndDistance.w * 0.7, pushConstant.eyeAndDistance.w, distanceToCamera);
+    float density = pushConstant.density * grassWeight * texture(placementMask, uv * 5.0).r *
+        distanceWeight;
+    if (random(seed + vec2(0, 2)) >= density) {
+        return;
+    }
+
+    float angle = random(seed + vec2(0, 3)) * 6.28318530718;
+    float bladeHeight = mix(0.14, 0.24, random(seed + vec2(0, 4))) * pushConstant.heightScale;
+    float width = mix(0.015, 0.03, random(seed + vec2(0, 5)));
+    vec3 center = position + vec3(0.0, bladeHeight * 0.5, 0.0);
+    float radius = length(vec2(width * 0.5 + bladeHeight * (0.2 + pushConstant.windStrength),
+        bladeHeight * 0.5));
+    if (!inside_frustum(center, radius)) {
+        return;
+    }
+    vec3 color = vec3(0.12, 0.32, 0.035) * mix(0.85, 1.15, random(seed + vec2(0, 6)));
+    uint instance = atomicAdd(drawCommand.instanceCount, 1u);
+    instances[instance].positionHeight = vec4(position, bladeHeight);
+    float phase = random(seed + vec2(0, 7)) * 6.28318530718;
+    instances[instance].widthDirection = vec4(width, cos(angle), sin(angle), phase);
+    float projectionScale = length(transpose(pushConstant.projView)[1].xyz);
+    float zoom = projectionScale * tan(radians(60.0) * 0.5);
+    instances[instance].colorDistance = vec4(color, distanceToCamera / zoom);
+}
