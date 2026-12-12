@@ -1,7 +1,6 @@
 #version 430
 
 layout(binding = 1) uniform sampler2D gBufferNormal;
-layout(binding = 2) uniform sampler2D gBufferMaterial;
 layout(binding = 3) uniform sampler2D gBufferDepth;
 
 layout(binding = 4) uniform LightingConstants {
@@ -92,8 +91,7 @@ void main() {
     float alpha = color.a * decal.strength.x *
         (1.0 - smoothstep(0.4, 0.5, max(abs(local.x), abs(local.z))));
     outAlbedo = vec4(color.rgb, alpha * decal.strength.y);
-    vec3 material = texture(gBufferMaterial, inUV).rgb;
-    outMaterial = vec4(sampleDecal(decalRoughness, uv).r, material.gb, alpha * decal.strength.w);
+    outMaterial = vec4(sampleDecal(decalRoughness, uv).r, 0.0, 0.0, alpha * decal.strength.w);
 
     vec2 texelSize = heightTexelSize();
     float hL = sampleDecal(decalHeight, uv - vec2(texelSize.x, 0.0)).r;

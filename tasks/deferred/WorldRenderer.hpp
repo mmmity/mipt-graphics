@@ -55,9 +55,7 @@ private:
   etna::Image gBufferAlbedo;
   etna::Image gBufferNormal;
   etna::Image gBufferMaterial;
-  etna::Image decalAlbedo;
   etna::Image decalNormal;
-  etna::Image decalMaterial;
   etna::Buffer decalInstances;
   etna::GraphicsPipeline terrainDepthPipeline;
   etna::GraphicsPipeline deferredPipeline;
